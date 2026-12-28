@@ -1,19 +1,9 @@
-#!/usr/bin/env python3
+import typing
 
 import numpy as np
-
-import typing
 from numpy.typing import NDArray
 
-# TODO: put Node.py Node class inside Graph file? Circular imports?
-# from __future__ import annotations
-# from typing import TYPE_CHECKING
-# if TYPE_CHECKING:
-#     pass
-
-
-NodeType = np.uint16
-NodeLocs = NDArray[np.float64]
+NodeType = int                                              # the number of a node
+NodeLocs = NDArray[np.float64]                              # one row (x, y) for each node
 NodeList = typing.List[NodeType]
-NodeCount = np.uint16
-SearchMethod = typing.Callable[[], NodeList]
+NodePair = typing.Tuple[NodeType, typing.Optional[NodeType]]    # a node, and the one it was reached from

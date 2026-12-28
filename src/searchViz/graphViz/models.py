@@ -1,54 +1,41 @@
-#!/usr/bin/env python3
+"""The models for nodes and edges
 
-# contains the models for edges and nodes
+To add one, write a function like these and put it in N_MODELS or E_MODELS
+"""
 
-from typing import Callable
-
-from numpy import exp, float64, linalg, log, random
+from numpy import exp, log
+from numpy.random import Generator
 from numpy.typing import NDArray
 
-# TODO: because of circular import issues
-NodeLocs = NDArray[float64]
+from .._typing import NodeLocs
 
 
-# distribution of nodes
-def N_Distbn(length: int, model: str) -> Callable[[int], NodeLocs]:
-    """Return a function to generate a distribution given number of nodes"""
-
-    def nodes_uniform(n: int) -> NDArray[float64]:
-        # return random.normal(length / 2, length / 5, n)
-        return random.uniform(0, length, n)
-
-    def nodes_gaussian(n: int) -> NDArray[float64]:
-        return random.normal(length / 2, length / 5, n)
-        # return random.uniform(0, length, n)
-
-    return nodes_gaussian if model == "gaussian" else nodes_uniform
+# ---- nodes: `n` places on a field that goes from 0 to 1 in both directions
 
 
-def E_Distbn(
-    max_len: float, min_len: float, model: str
-) -> Callable[[NodeLocs, NodeLocs], NDArray[float64]]:
-    """Return a function to generate a edge distribution given"""
+def nodes_uniform(random: Generator, n: int) -> NodeLocs:
+    return random.uniform(0, 1, (n, 2))
 
-    def edge_thresh(node1: NodeLocs, node2: NodeLocs) -> NDArray[float64]:
-        distance = linalg.norm(node1 - node2, axis=1)
-        return (min_len <= distance) & (distance <= max_len)
 
-    def edge_exp(node1: NodeLocs, node2: NodeLocs) -> NDArray[float64]:
-        # Return probability of edge based on distance between the nodes
+def nodes_gaussian(random: Generator, n: int) -> NodeLocs:
+    return random.normal(1 / 2, 1 / 5, (n, 2))
 
-        # Temp calculations for lambda value
-        x0 = max_len
-        y0 = 0.06
-        lam = -1 * log(y0) / x0
 
-        distance = linalg.norm(node1 - node2, axis=1)
-        val = -lam * distance
+# ---- edges: the probability of one, from the distance between the two nodes
 
-        # Calculate probability using the exp function
-        prob = exp(val)
 
-        return prob
+def edge_thresh(distance: NDArray, min_len: float, max_len: float) -> NDArray:
+    return (min_len <= distance) & (distance <= max_len)
 
-    return edge_exp if model == "exponential" else edge_thresh
+
+def edge_exp(distance: NDArray, min_len: float, max_len: float) -> NDArray:
+    """Shorter ones are more likely. At `max_len` it is still 6%"""
+    lam = -log(0.06) / max_len
+    return exp(-lam * distance)
+
+
+N_MODELS = {"gaussian": nodes_gaussian, "uniform": nodes_uniform}
+E_MODELS = {"threshold": edge_thresh, "exponential": edge_exp}
+
+# No edges are longer than this many `max_len`. For the exponential ones, less than 1 in 70000 would be
+E_REACH = {"threshold": 1, "exponential": 4}

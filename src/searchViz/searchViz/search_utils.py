@@ -1,46 +1,23 @@
-# utility function used in `Search.py`
+"""Utility functions used in `Search.py`"""
 
-from typing import List
+from typing import Dict, List, Optional, Set
 
-
-def RemoveSeen(nodeList: List, openList: List, closedList: List):
-    """An iterative function to remove seen nodes from nodeList"""
-    seen_nodes = set()
-    seen_nodes.update(pair[0] for pair in openList)
-    seen_nodes.update(pair[0] for pair in closedList)
-
-    result = [n for n in nodeList if n not in seen_nodes]
-    return result
+from .._typing import NodeList, NodePair, NodeType
 
 
-def OccursIn(node, listOfPairs):
-    for pair in listOfPairs:
-        if node == pair[0]:
-            return True
-    return False
+def RemoveSeen(nodeList: NodeList, seen: Set[NodeType]) -> NodeList:
+    return [node for node in nodeList if node not in seen]
 
 
-def MakePairs(list, parent):
-    pairs = []
-    for item in list:
-        pairs.append((item, parent))
-    return pairs
+def MakePairs(nodeList: NodeList, parent: NodeType) -> List[NodePair]:
+    return [(node, parent) for node in nodeList]
 
 
-def ReconstructPath(nodePair: tuple, closed: List):
-    path = [nodePair[0]]
-    parent = nodePair[1]
-
+def ReconstructPath(nodePair: NodePair, closed: Dict[NodeType, Optional[NodeType]]) -> NodeList:
+    """From the start to this node, by going back from each one to its parent"""
+    node, parent = nodePair
+    path = [node]
     while parent is not None:
-        path = [parent] + path
-        nodePair = FindLink(parent, closed)
-
-        parent = nodePair[1]
-    return path
-
-
-def FindLink(child: int, closed: List) -> tuple:
-    for link in closed:
-        if child == link[0]:
-            return link
-    return ()
+        path.append(parent)
+        parent = closed[parent]
+    return path[::-1]

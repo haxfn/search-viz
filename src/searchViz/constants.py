@@ -1,76 +1,54 @@
-#!/usr/bin/env python
+"""Defaults and colors"""
 
-from .graphViz.models import N_Distbn, E_Distbn
+FRAME_RATE = 60
+SCR_SIZE = (1500, 900)
 
-# Mode configuration
-SEARCH_MODE = "search"
-TSP_MODE = "tsp"
-
-
-# TSP configuration
-ACO_MODE = "ACO"
-RANDOM_MODE = "Random"
-GREEDY_MODE = "Greedy"
-TSP_METHOD = RANDOM_MODE
-
-# SEARCH CONFIGURATION
-# available options: dfs, bfs
-SEARCH_METHOD = "dfs"
-
-GAME_MODE = SEARCH_MODE
-ITERATION_RATE = 10
-
+# What it starts with. The menu of the web version changes these too, see web/index.html
+SEARCH_METHOD = "dfs"       # one of METHODS in searchViz/Search.py
+SPEED = 100                 # nodes looked at in a second
+MAX_SPEED = 1000
 
 # Graph configuration
 NUM_NODES = 3000
-NODE_RADIUS = 1
-E_THICKNESS = 1
-
-
-# Colours (R G B A), A is the opacity (255 is opaque)
-RED = (255, 0, 0, 255)
-GREEN = (0, 255, 0, 255)
-BLUE = (0, 255, 255, 255)
-BRIGHT_WHITE = (255, 255, 255, 255)
-WHITE = (255, 255, 255, 55)
-YELLOW = (255, 255, 153, 200)
-BLACK = (0, 0, 0, 255)
-GREY = (125, 125, 150, 255)
-
-BG_COLOR = BLACK  # Background color (RGB)
-E_COLOR = WHITE
-
-colors: dict = {
-    "RED": RED,
-    "GREEN": GREEN,
-    "BLUE": BLUE,
-    "WHITE": WHITE,
-    "BRIGHT_WHITE": BRIGHT_WHITE,
-    "YELLOW": YELLOW,
-    "BLACK": BLACK,
-    "GREY": GREY,
-    "BG_COLOR": BG_COLOR,
-}
-
-NODE_COLOR = colors["GREY"]
-
-# Screen configuration
-SCREEN_WIDTH = 1500
-SCREEN_HEIGHT = 900
-SCR_SIZE = (SCREEN_WIDTH, SCREEN_HEIGHT)
-
-# MODEL CONFIGURATIONS
-# distribution of nodes, available options: uniform, gaussian
-NODE_X_MODEL = "gaussian"
-NODE_Y_MODEL = "gaussian"
-
-# available options threshold, exponential
-E_MODEL = "threshold"
-E_MAX_LEN = 20
+MAX_NODES = 5000
+NODE_MODEL = "gaussian"     # one of N_MODELS in graphViz/models.py
+E_MODEL = "threshold"       # one of E_MODELS in graphViz/models.py
 E_MIN_LEN = 13
+E_MAX_LEN = 20
+E_MAX_LEN_RANGE = (14, 36)  # what can be chosen for it
 
-# OTHERS
-N_X_DISTRIBUTION = N_Distbn(SCREEN_WIDTH, model=NODE_X_MODEL)
-N_Y_DISTRIBUTION = N_Distbn(SCREEN_HEIGHT, model=NODE_Y_MODEL)
+# The lengths above are for a field of this area. On a screen of another size all of it is scaled
+FIELD_AREA = SCR_SIZE[0] * SCR_SIZE[1]
 
-EDGE_CONFIDENCE = E_Distbn(max_len=E_MAX_LEN, min_len=E_MIN_LEN, model=E_MODEL)
+# How large things are drawn, on that field
+NODE_RADIUS = 1.4
+OPEN_RADIUS = 1.9
+CLOSED_RADIUS = 1.9
+END_RADIUS = 5
+E_THICKNESS = 1
+PATH_THICKNESS = 3
+PATH_TIME = 0.8             # seconds, to go back from the goal to the start
+
+# Colors (R G B)
+THEME_DARK = {
+    "bg": (7, 8, 11),
+    "edge": (62, 63, 68),
+    "node": (125, 125, 150),
+    "walked": (232, 235, 241),
+    "open": (0, 235, 235),
+    "closed": (255, 60, 60),
+    "path": (255, 138, 43),
+    "start": (255, 255, 153),
+    "goal": (255, 60, 60),
+}
+THEME_LIGHT = {
+    "bg": (255, 255, 255),
+    "edge": (208, 211, 218),
+    "node": (150, 154, 168),
+    "walked": (40, 44, 54),
+    "open": (0, 150, 170),
+    "closed": (214, 32, 32),
+    "path": (226, 92, 4),
+    "start": (240, 180, 0),
+    "goal": (214, 32, 32),
+}

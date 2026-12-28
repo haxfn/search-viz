@@ -1,222 +1,84 @@
-#!/usr/bin/env python
+"""The search methods, and what they have in common
 
-from .search_utils import ReconstructPath, MakePairs, RemoveSeen
+There is a list of nodes that are open: seen, but not looked at yet. The search always looks at
+the one in front. So all that a method decides is where the new ones go.
 
-from ..constants import E_THICKNESS, NUM_NODES, SCR_SIZE
+To write your own, add a function like these two and put it in METHODS
+"""
 
+from collections import deque
+from typing import List, Optional, Tuple
+
+from .._typing import NodeList, NodePair, NodeType
 from ..graphViz.Graph import Graph
-
-from .._typing import NodeCount, NodeType, NodeList
-
-from numpy import mean, random, where, transpose, zeros, array
-import pygame as pg
+from .search_utils import MakePairs, ReconstructPath, RemoveSeen
 
 
-class Search(Graph):
-    def __init__(self, n: NodeCount | int, name: str):
-        super().__init__(n)
+def depthfirst(open: deque, new: List[NodePair]) -> None:
+    """In front of the others, so it goes on from the node it has just found"""
+    open.extendleft(reversed(new))
 
-        self.name = name
 
-        # Search stuff
+def breadthfirst(open: deque, new: List[NodePair]) -> None:
+    """Behind the others, so it finishes everything that is close first"""
+    open.extend(new)
 
-        # start and end nodes
-        start, goal = random.randint(0, self.N_num, size=2, dtype=NodeCount)
+
+METHODS = {"dfs": depthfirst, "bfs": breadthfirst}
+
+
+class Search:
+    """One search from a start to a goal
+
+    The method, the goal and even the edges can change on the way. What was found stays, and the
+    next steps follow the new ones.
+    """
+
+    def __init__(self, graph: Graph, start: NodeType, goal: NodeType, method: str):
+        self.graph = graph
         self.start = start
         self.goal = goal
+        self.method = method
+        self.mixed = False                      # if the method or the edges changed on the way
 
-        self.N_colors[start] = self.colors["YELLOW"]
-        self.N_colors[goal] = self.colors["RED"]
-
-        # HARDCODED the ratio to NODE_RADIUS
-        self.N_radii[start] = 3 * self.NODE_RADIUS
-        self.N_radii[goal] = 3 * self.NODE_RADIUS
-
-        self.open_ids, self.closed_ids = [], []
-
-        self.origin = array(SCR_SIZE) / 2
-        self.shift_effect = 0
-        self.shifted_locs = zeros((self.N_num, 2))
-
-        self.avg_window = 20
-        self.shifted_effects = zeros((self.avg_window, 2))
-
-    def draw_graph(self, graph_surf) -> None:
-        # TODO: need make faster, blitting only those nodes/edges
-        # that were updated
-
-        # _start_time = time.time()
-        # print("\n🕰️\tDrawing the Graph")
-
-        if len(self.open_ids) > 0:
-            effect = self.shift_effect * (
-                self.N_locs[self.open_ids[0], :] - self.origin
-            )
-            self.shifted_effects[:-1, :] = self.shifted_effects[1:, :]
-            self.shifted_effects[-1, :] = effect
-
-            self.shifted_locs = self.N_locs
-
-        N_locs = self.N_locs - mean(self.shifted_effects, axis=0)
-
-        # Draw edges
-        edge_indices = transpose(where(self.edge_connections))
-        edge_colors = self.edge_colors[edge_indices[:, 0], edge_indices[:, 1]]
-
-        for (i, j), color in zip(edge_indices, edge_colors):
-            pg.draw.line(
-                graph_surf,
-                tuple(color),
-                tuple(N_locs[i]),
-                tuple(N_locs[j]),
-                E_THICKNESS,
-            )
-
-        # Draw nodes
-        N_colors = self.N_colors.astype(int)
-        N_radii = self.N_radii.astype(int)
-        node_data = list(
-            zip(
-                N_colors,
-                N_locs.astype(int),
-                N_radii,
-            )
-        )
-        for color, loc, radius in node_data:
-            pg.draw.circle(graph_surf, tuple(color), tuple(loc), radius)
-
-            # _txt = self.font.render(f"{i}", 1, (255, 255, 255))
-            # graph_surf.blit(_txt, nodes[i])
-
-        # _end_time = time.time()
-        # _elapsed_time = _end_time - _start_time
-        # print("✅\tCompleted the drawing!\n")
-
-        # print(f"\t🕰️ Took {_elapsed_time:.3f} seconds.\n")
-
-        return None
-
-    ########################################################################
-    #                   THE MOVEGEN AND GOALTEST FUNCTIONS
-    ########################################################################
+        self.open = deque([(start, None)])
+        self.closed = {}                        # each node that was looked at, and its parent
+        self.seen = {start}                     # both of the above
 
     def MoveGen(self, state: NodeType) -> NodeList:
-        """
-        Takes a state and returns an array of neighbors
-        """
-        neighbors = []
-
-        node_id = 0
-        while node_id < self.N_num:
-            if (
-                self.edge_connections[node_id, state]
-                or self.edge_connections[state, node_id]
-            ):
-                neighbors.append(node_id)
-
-            node_id += 1
-
-        return neighbors
+        """Takes a state and returns a list of neighbors"""
+        return self.graph.neighbours(state)
 
     def GoalTest(self, state: NodeType) -> bool:
-        foundGoal = state == self.goal
+        return state == self.goal
 
-        return foundGoal
+    def set_method(self, method: str) -> None:
+        self.mixed = self.mixed or (method != self.method and len(self.closed) > 0)
+        self.method = method
 
-    def update_traversal(self, closedNodePair, newNodesToOpen):
-        closed_id = closedNodePair[0]
-        open_ids = []
-        open_parent_ids = set()
-        for node in newNodesToOpen:
-            open_ids.append(node[0])
-            open_parent_ids.add(node[1])
+    @property
+    def found(self) -> bool:
+        # it can also have been there before, if the goal was somewhere else at that time
+        return self.goal in self.closed or (len(self.open) > 0 and self.GoalTest(self.open[0][0]))
 
-        self.open_ids[0:1] = open_ids
-        self.closed_ids.insert(0, closed_id)
+    @property
+    def finished(self) -> bool:
+        return len(self.open) == 0 or self.found
 
-        # NOTE: HARDCODED the ratio to NODE_RADIUS
-        self.N_colors[open_ids] = self.colors["BLUE"]
-        self.N_radii[open_ids] = 1.25 * self.NODE_RADIUS
+    def step(self) -> Tuple[NodeType, NodeList]:
+        """Looks at one node, and returns it with the new ones that it leads to"""
+        node, parent = self.open.popleft()
+        self.closed[node] = parent
 
-        self.N_colors[closed_id] = self.colors["RED"]
-        self.N_radii[closed_id] = 1.5 * self.NODE_RADIUS
+        noLoops = RemoveSeen(self.MoveGen(node), self.seen)
+        self.seen.update(noLoops)
+        METHODS[self.method](self.open, MakePairs(noLoops, node))
+        return node, noLoops
 
-        # Update edge-colors
-        for parent in open_parent_ids:
-            for child_id in open_ids:
-                # Note: HARDCODED the increase in opacity of traversed edges
-                self.edge_colors[parent, child_id][3] += 200
-                self.edge_colors[child_id, parent][3] += 200
-
-        return
-
-    def search(self):
-        raise NotImplementedError
-
-
-class depthfirstsearch(Search):
-    def __init__(self, n: NodeCount | int = NUM_NODES):
-        name = "DFS"
-        super().__init__(n, name)
-
-    def search(self):
-        open = [(self.start, None)]
-        closed = []
-
-        while len(open) > 0:
-            nodePair = open[0]
-            node = nodePair[0]
-            if self.GoalTest(node):
-                print("Found goal!")
-                path = [node for node in ReconstructPath(nodePair, closed)]
-                print(path)
-                return path
-            else:
-                closed.insert(0, nodePair)
-
-                # time-hogs because of stack creations because of function call
-                children = self.MoveGen(node)
-                noLoops = RemoveSeen(children, open, closed)
-                new = MakePairs(noLoops, node)
-
-                open[0:1] = new
-
-                self.update_traversal(nodePair, new)
-
-                yield
-        print("No path found")
-        return -1
-
-
-class breadthfirstsearch(Search):
-    def __init__(self, n: NodeCount | int = NUM_NODES):
-        name = "DFS"
-        super().__init__(n, name)
-
-    def search(self):
-        open = [(self.start, None)]
-        closed = []
-
-        while len(open) > 0:
-            nodePair = open[0]
-            node = nodePair[0]
-            if self.GoalTest(node):
-                print("Found goal!")
-                path = [node for node in ReconstructPath(nodePair, closed)]
-                print(path)
-                return path
-            else:
-                closed.insert(0, nodePair)
-
-                # time-hogs because of stack creations because of function call
-                children = self.MoveGen(node)
-                noLoops = RemoveSeen(children, open, closed)
-                new = MakePairs(noLoops, node)
-
-                open[0:] = open[1:] + new
-
-                self.update_traversal(nodePair, new)
-
-                yield
-        print("No path found")
-        return -1
+    def path(self) -> Optional[NodeList]:
+        """From the start to the goal, once it is found"""
+        if not self.found:
+            return None
+        if self.goal in self.closed:
+            return ReconstructPath((self.goal, self.closed[self.goal]), self.closed)
+        return ReconstructPath(self.open[0], self.closed)

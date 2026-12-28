@@ -1,72 +1,56 @@
-# utils to create node locations and edge connections
+"""Utils to create node locations and edges"""
 
-from threading import Event, Thread
-from time import sleep
+from numpy import arange, argsort, column_stack, cumsum, hypot, repeat, searchsorted, sort
+from numpy.random import default_rng
+from numpy.typing import NDArray
 
-from numpy import column_stack, random, triu_indices, zeros
+from .._typing import NodeLocs
+from ..constants import E_MIN_LEN
+from .models import E_MODELS, E_REACH, N_MODELS
 
-from .._typing import NodeCount, NodeCount, NodeLocs
-from ..constants import EDGE_CONFIDENCE, N_X_DISTRIBUTION, N_Y_DISTRIBUTION
 
-
-def create_node_locs(n: NodeCount) -> NodeLocs:
+def create_node_locs(n: int, size: tuple, model: str, seed: int) -> NodeLocs:
     """
-    Returns a vector of `n` points, colors, radii:
+    Returns `n` points on a field of this size:
     [
       (5.0, 0.1)
       (2.1, 5.0)
           ...
       (3.1, 4.0)
     ]
-    according to a distribution function defined in constants
+    With the same seed and more of them, the first ones stay where they are
     """
-
-    print(f"🕰️\tCreating {n} nodes... timer started...")
-    x_values = N_X_DISTRIBUTION(int(n))
-    y_values = N_Y_DISTRIBUTION(int(n))
-
-    node_locs = column_stack((x_values, y_values))
-
-    print("✅\tFinished creating nodes!\n")
-
-    return node_locs
+    return N_MODELS[model](default_rng(seed), n) * size
 
 
-def create_edges(nodes: NodeLocs):
+def close_pairs(nodes: NodeLocs, reach: float) -> tuple:
     """
-    Creates edges for the give nodes locations
+    Returns i, j and the distance, for every two nodes that are not further apart
+    than `reach`. Each pair is there once
     """
-    # TODO: need to seperate the threading or remove the animation
-    global done
-    done = Event()
-
-    dot_thread = Thread(target=animate_dots)
-    dot_thread.start()
-
+    # From left to right, so that only the nodes in a narrow strip have to be compared
+    order = argsort(nodes[:, 0])
+    x = nodes[order, 0]
     n = len(nodes)
-    edge_connections = zeros((n, n))
-    i, j = triu_indices(n, k=1)  # only one way edges
+    ends = searchsorted(x, x + reach, side="right")
+    counts = ends - arange(n) - 1               # how many there are in the strip after each one
+    i = repeat(arange(n), counts)
+    j = i + 1 + arange(len(i)) - repeat(cumsum(counts) - counts, counts)
 
-    _toss = random.rand(n, n)
-    _confidence = zeros((n, n))
-    _confidence[i, j] = EDGE_CONFIDENCE(nodes[i], nodes[j])
-
-    # confidence number of times there will be an edge
-    edge_connections = _toss <= _confidence
-
-    # Stop the dot animation
-    done.set()
-    dot_thread.join()  # Wait for the animation thread to finish
-
-    print("\n✅\tFinished creating edges!\n")
-    return edge_connections
+    i, j = order[i], order[j]
+    distance = hypot(*(nodes[i] - nodes[j]).T)
+    close = distance <= reach
+    return i[close], j[close], distance[close]
 
 
-# for animating while the edges get created
-def animate_dots():
-    symbols = [".", "..", "...", "...🐌"]
-    while not done.is_set():
-        for symbol in symbols:
-            print(f"🕰️\tCreating edges {symbol}", end=" \r", flush=True)
-            sleep(0.25)
-    return
+def create_edges(nodes: NodeLocs, model: str, max_len: float, seed: int) -> NDArray:
+    """Returns the two nodes of each edge, the smaller number first"""
+    i, j, distance = close_pairs(nodes, E_REACH[model] * max_len)
+    confidence = E_MODELS[model](distance, E_MIN_LEN, max_len)
+
+    # confidence number of times there will be an edge. A pair always tosses the
+    # same number, so a small change of the settings is a small change of the graph
+    luck = default_rng([seed, 1]).random(len(nodes))
+    _toss = (luck[i] * luck[j] * 1e6) % 1
+    is_edge = _toss < confidence
+    return sort(column_stack((i[is_edge], j[is_edge])), axis=1)

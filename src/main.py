@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 
+import asyncio
+
 from searchViz.Game import Game
 
 
 def main():
-    aGame = Game()
-    aGame.run()
+    asyncio.run(Game().run())
 
 
 if __name__ == "__main__":
