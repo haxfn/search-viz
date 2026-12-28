@@ -83,11 +83,19 @@ class View:
         self._draw_dots(surf, "open", [node for node, _ in search.open])
         self._draw_dots(surf, "closed", search.closed)
 
-    def draw_path(self, surf: pg.Surface, path: NodeList) -> None:
-        color = self.colors["path"]
-        self._draw_edges(surf, color, zip(path, path[1:]), PATH_THICKNESS)
-        for node in path:                       # round corners
-            pg.draw.aacircle(surf, color, self.points[node], self._length(PATH_THICKNESS) / 2)
+    def _path_color(self, along: float) -> pg.Color:
+        """From the start at 0 to the goal at 1, so that a tangled path still shows where it goes"""
+        start, middle, goal = (pg.Color(self.colors[name]) for name in ("start", "path", "goal"))
+        return start.lerp(middle, 2 * along) if along < 0.5 else middle.lerp(goal, 2 * along - 1)
+
+    def draw_path(self, surf: pg.Surface, path: NodeList, shown: float = 1) -> None:
+        """shown: how much of it, from 0 to 1. It is found by going back from the goal, so that is how it appears"""
+        last = len(path) - 1
+        for i in range(last, last - round(shown * last), -1):
+            color = self._path_color(i / last)
+            self._draw_edges(surf, color, [(path[i - 1], path[i])], PATH_THICKNESS)
+            for node in path[i - 1:i + 1]:      # round corners
+                pg.draw.aacircle(surf, color, self.points[node], self._length(PATH_THICKNESS) / 2)
 
     def draw_end(self, surf: pg.Surface, node: NodeType, name: str) -> None:
         """The start or the goal, with a gap around it so that it stands out"""

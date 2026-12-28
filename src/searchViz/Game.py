@@ -264,9 +264,7 @@ class Game:
 
         self.screen.blit(self.layer, (0, 0))
         if self.path:
-            # it is found by going back from the goal, so that is also how it appears
-            shown = max(1, round(self.path_shown * len(self.path)))
-            self.view.draw_path(self.screen, self.path[-shown:])
+            self.view.draw_path(self.screen, self.path, self.path_shown)
         self.view.draw_end(self.screen, self.start, "start")
         self.view.draw_end(self.screen, self.goal, "goal")
         pg.display.flip()

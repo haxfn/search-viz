@@ -17,7 +17,7 @@ python src/main.py
 
 If you have `pygame` installed, uninstall it first. `pygame-ce` takes its place, and the two do not work next to each other.
 
-Yellow is the start, and the ringed red one is the goal. Small red nodes have been looked at, and blue ones are up next. When the goal is found, the path to it is drawn in orange.
+The start is yellow, and the goal is red. Blue nodes have been looked at, and green ones are up next. When the goal is found, the path to it goes from the color of the start to the color of the goal.
 
 Click or tap anywhere to move the goal. Drag the start to move it too. On the web everything is also in the menu, and the settings are remembered.
 

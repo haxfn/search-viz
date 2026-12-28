@@ -26,29 +26,30 @@ OPEN_RADIUS = 1.9
 CLOSED_RADIUS = 1.9
 END_RADIUS = 5
 E_THICKNESS = 1
-PATH_THICKNESS = 3
+PATH_THICKNESS = 4
 PATH_TIME = 0.8             # seconds, to go back from the goal to the start
 
-# Colors (R G B)
+# Colors (R G B). The graph is grey, the search is cool, and what it is about is warm: the path
+# goes from the color of the start, through "path", to the color of the goal
 THEME_DARK = {
     "bg": (7, 8, 11),
-    "edge": (62, 63, 68),
-    "node": (125, 125, 150),
-    "walked": (232, 235, 241),
-    "open": (0, 235, 235),
-    "closed": (255, 60, 60),
-    "path": (255, 138, 43),
-    "start": (255, 255, 153),
-    "goal": (255, 60, 60),
+    "edge": (48, 51, 61),
+    "node": (104, 109, 128),
+    "walked": (74, 108, 190),
+    "closed": (91, 141, 255),
+    "open": (63, 224, 184),
+    "start": (255, 212, 71),
+    "path": (255, 147, 64),
+    "goal": (255, 74, 94),
 }
 THEME_LIGHT = {
     "bg": (255, 255, 255),
-    "edge": (208, 211, 218),
-    "node": (150, 154, 168),
-    "walked": (40, 44, 54),
-    "open": (0, 150, 170),
-    "closed": (214, 32, 32),
-    "path": (226, 92, 4),
-    "start": (240, 180, 0),
-    "goal": (214, 32, 32),
+    "edge": (214, 217, 224),
+    "node": (164, 168, 181),
+    "walked": (126, 155, 226),
+    "closed": (47, 98, 217),
+    "open": (0, 165, 131),
+    "start": (196, 134, 0),
+    "path": (224, 101, 26),
+    "goal": (212, 31, 69),
 }

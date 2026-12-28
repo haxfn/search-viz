@@ -29,7 +29,7 @@
         --hover: rgba(255, 255, 255, 0.09);
         --accent: #ff8a2b;
         --on-accent: #1a0d02;
-        --start: #ffff99; --goal: #ff3c3c; --open: #00ebeb;
+        --start: #ffd447; --goal: #ff4a5e; --closed: #5b8dff; --open: #3fe0b8;
       }
       :root[data-theme="light"] {
         color-scheme: light;
@@ -41,7 +41,7 @@
         --hover: rgba(20, 26, 40, 0.07);
         --accent: #c94f00;
         --on-accent: #ffffff;
-        --start: #f0b400; --goal: #d62020; --open: #0096aa;
+        --start: #c48600; --goal: #d41f45; --closed: #2f62d9; --open: #00a583;
       }
 
       * { box-sizing: border-box; }
@@ -136,7 +136,7 @@
     <p id="legend">
       <span><i class="end-dot" style="--dot: var(--start)"></i>start</span>
       <span><i class="end-dot" style="--dot: var(--goal)"></i>goal</span>
-      <span><i style="--dot: var(--goal)"></i>looked at</span>
+      <span><i style="--dot: var(--closed)"></i>looked at</span>
       <span><i style="--dot: var(--open)"></i>up next</span>
     </p>
 
