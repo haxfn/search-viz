@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Search Viz</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="description" content="Watch depth first and breadth first search find their way through a graph of thousands of nodes. Move the goal, and switch the method while it runs.">
+
+    <!-- for sharing -->
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Search Viz">
+    <meta property="og:description" content="Depth first is a random walker, breadth first is a slow fire. Watch both search a graph of thousands of nodes.">
+    <meta property="og:url" content="https://haxfn.pages.dev/search-viz/">
+    <meta property="og:image" content="https://haxfn.pages.dev/search-viz/preview.png">
+    <meta property="og:image:alt" content="A graph with a long winding path through it, from the start to the goal">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:site" content="@0haxfn">
+    <link rel="canonical" href="https://haxfn.pages.dev/search-viz/">
+    <link rel="shortcut icon" href="https://haxfn.pages.dev/favicon_lncumn.ico">
+
+    <style>
+      :root {
+        color-scheme: dark;
+        --page: #07080b;
+        --ink: #e8ebf1;
+        --soft: #9aa2b1;
+        --panel: rgba(18, 20, 26, 0.88);
+        --edge: rgba(255, 255, 255, 0.14);
+        --hover: rgba(255, 255, 255, 0.09);
+        --accent: #ff8a2b;
+        --on-accent: #1a0d02;
+        --start: #ffff99; --goal: #ff3c3c; --open: #00ebeb;
+      }
+      :root[data-theme="light"] {
+        color-scheme: light;
+        --page: #ffffff;
+        --ink: #1d212a;
+        --soft: #5b6270;
+        --panel: rgba(255, 255, 255, 0.92);
+        --edge: rgba(20, 26, 40, 0.18);
+        --hover: rgba(20, 26, 40, 0.07);
+        --accent: #c94f00;
+        --on-accent: #ffffff;
+        --start: #f0b400; --goal: #d62020; --open: #0096aa;
+      }
+
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; overflow: hidden; background: var(--page); }
+      body { color: var(--ink); font: 14px/1.4 Iosevka, ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+
+      #canvas {
+        display: block; position: fixed; inset: 0;
+        width: 100% !important; height: 100% !important;
+        cursor: crosshair; touch-action: none; outline: none;
+      }
+
+      button, select, input { font: inherit; color: inherit; }
+      button, select {
+        min-height: 36px; padding: 0 12px; cursor: pointer;
+        background: var(--panel); border: 1px solid var(--edge); border-radius: 8px;
+      }
+      button:hover, select:hover { background-image: linear-gradient(var(--hover), var(--hover)); }
+      button[aria-pressed="true"], button[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+      :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+      .bar { position: fixed; top: 12px; right: 12px; display: flex; gap: 8px; z-index: 2; }
+      .title { position: fixed; top: 12px; left: 12px; z-index: 1; padding: 0 10px; line-height: 36px; background: var(--panel); border-radius: 8px; white-space: nowrap; }
+      .about { color: var(--soft); text-underline-offset: 3px; }
+      .about:hover { color: var(--ink); }
+
+      #now { color: var(--accent); margin-left: 10px; }
+
+      #hint {
+        position: fixed; left: 50%; bottom: 50px; transform: translateX(-50%);
+        width: max-content; max-width: calc(100% - 28px); margin: 0; text-align: center;
+        padding: 6px 12px; border-radius: 8px; background: var(--panel);
+        color: var(--soft); pointer-events: none; transition: opacity 0.6s;
+      }
+      #hint.gone { opacity: 0; }
+
+      #menu {
+        position: fixed; top: 60px; right: 12px; z-index: 2;
+        width: 300px; max-height: calc(100% - 72px); overflow-y: auto; overscroll-behavior: contain;
+        padding: 14px 16px 16px; background: var(--panel);
+        border: 1px solid var(--edge); border-radius: 12px; backdrop-filter: blur(8px);
+      }
+      #menu[hidden] { display: none; }
+      .row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 12px; margin-bottom: 12px; }
+      .row output { color: var(--accent); font-variant-numeric: tabular-nums; }
+      .row input[type="range"] { grid-column: 1 / -1; width: 100%; height: 22px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+      .row select { background: transparent; max-width: 170px; }
+      .row select option { background: var(--page); color: var(--ink); }
+
+      fieldset { margin: 0 0 12px; padding: 0; border: 0; min-width: 0; }
+      fieldset.choice { display: grid; grid-template-columns: 1fr auto; align-items: center; }
+      fieldset.choice legend { float: left; padding: 0; }
+      .options { display: flex; border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; }
+      .options label { position: relative; cursor: pointer; }
+      .options input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+      .options span { display: block; padding: 6px 10px; }
+      .options label:hover span { background: var(--hover); }
+      .options input:checked + span { background: var(--accent); color: var(--on-accent); }
+      .options input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: -3px; }
+
+      /* what each method needed on this graph */
+      #results { position: fixed; top: 54px; left: 12px; z-index: 1; padding: 6px 10px; background: var(--panel); border-radius: 8px; border-spacing: 0; }
+      #results:empty { display: none; }
+      #results td, #results th { padding: 0 0 0 14px; text-align: right; font-weight: normal; font-variant-numeric: tabular-nums; }
+      #results th:first-child { padding: 0; text-align: left; }
+      #results thead th { color: var(--soft); font-size: 12px; }
+
+      #legend { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 14px; margin: 0; padding: 4px 12px; background: var(--panel); border-radius: 8px; color: var(--soft); font-size: 12px; white-space: nowrap; pointer-events: none; }
+      #legend i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--dot); }
+      #legend .end-dot { outline: 1.5px solid var(--dot); outline-offset: 1.5px; }
+
+      .end { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+      .end button { flex: 1 1 auto; background: transparent; }
+
+      /* on a phone the menu sits at the bottom, with the graph still in view */
+      @media (max-width: 560px) {
+        #menu { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 52%; }
+        .options span { padding: 8px 10px; }
+      }
+      /* no space for all of the buttons */
+      @media (max-width: 480px) { #fullscreen { display: none; } }
+      @media (max-width: 340px) { #now { display: none; } }
+      @media (max-width: 400px) { #legend { gap: 9px; padding: 4px 9px; } }
+      @media (prefers-reduced-motion: reduce) { #hint { transition: none; } }
+    </style>
+  </head>
+  <body>
+    <canvas id="canvas" role="img" aria-label="A graph, and a search that goes through it from the start to the goal" oncontextmenu="event.preventDefault()"></canvas>
+
+    <div class="title"><a class="about" id="about" href="https://haxfn.pages.dev/projects/search-viz/">Search Viz</a><span id="now"></span></div>
+    <table id="results" aria-label="What each method needed on this graph" aria-live="polite"></table>
+    <p id="legend">
+      <span><i class="end-dot" style="--dot: var(--start)"></i>start</span>
+      <span><i class="end-dot" style="--dot: var(--goal)"></i>goal</span>
+      <span><i style="--dot: var(--goal)"></i>looked at</span>
+      <span><i style="--dot: var(--open)"></i>up next</span>
+    </p>
+
+    <div class="bar">
+      <button type="button" id="pause" aria-pressed="false">Pause</button>
+      <button type="button" id="fullscreen" aria-pressed="false">Full screen</button>
+      <button type="button" id="menu-button" aria-expanded="false" aria-controls="menu">Menu</button>
+    </div>
+
+    <form id="menu" aria-label="Settings" hidden>
+      <fieldset class="choice">
+        <legend>Search</legend>
+        <div class="options">
+          <label title="Depth first"><input type="radio" name="method" value="dfs"><span>DFS</span></label>
+          <label title="Breadth first"><input type="radio" name="method" value="bfs"><span>BFS</span></label>
+        </div>
+      </fieldset>
+      <fieldset class="choice">
+        <legend>Drawing</legend>
+        <div class="options">
+          <label><input type="radio" name="drawing" value="live"><span>Live</span></label>
+          <label><input type="radio" name="drawing" value="instant"><span>Instant</span></label>
+        </div>
+      </fieldset>
+      <div class="row">
+        <label for="speed">Speed</label><output for="speed"></output>
+        <input type="range" id="speed" min="10" max="1000" step="10">
+      </div>
+      <div class="row">
+        <label for="nodes">Nodes</label><output for="nodes"></output>
+        <input type="range" id="nodes" min="100" max="5000" step="100">
+      </div>
+      <fieldset class="choice">
+        <legend>Placed</legend>
+        <div class="options">
+          <label><input type="radio" name="place" value="gaussian"><span>Gaussian</span></label>
+          <label><input type="radio" name="place" value="uniform"><span>Uniform</span></label>
+        </div>
+      </fieldset>
+      <fieldset class="choice">
+        <legend>Edges</legend>
+        <div class="options">
+          <label title="Between all nodes that are close enough"><input type="radio" name="edges" value="threshold"><span>Threshold</span></label>
+          <label title="By chance, and more likely when they are close"><input type="radio" name="edges" value="exponential"><span>Exponential</span></label>
+        </div>
+      </fieldset>
+      <div class="row">
+        <label for="length">Longest edge</label><output for="length"></output>
+        <input type="range" id="length" min="14" max="36" step="1">
+      </div>
+      <fieldset class="choice">
+        <legend>Theme</legend>
+        <div class="options">
+          <label><input type="radio" name="theme" value="auto"><span>Auto</span></label>
+          <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+          <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+        </div>
+      </fieldset>
+      <div class="end">
+        <button type="button" id="restart">Restart</button>
+        <button type="button" id="new">New graph</button>
+        <button type="button" id="reset">Reset to defaults</button>
+      </div>
+    </form>
+
+    <p id="hint" role="status">Loading Python, 10 MB the first time…</p>
+
+    <script type="module">
+      const PYODIDE = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
+
+      const DEFAULTS = {
+        method: 'dfs', drawing: 'live', speed: 100, nodes: 3000, place: 'gaussian',
+        edges: 'threshold', length: 20, theme: 'auto',
+      };
+      const STORE = 'search-viz:settings';
+      const HINT = 'Tap anywhere to move the goal, or drag the start';
+      const CUT_OFF = 'There is no way to the goal. Move it, or make the edges longer';
+      const get = (id) => document.getElementById(id);
+      const canvas = get('canvas'), menu = get('menu'), hint = get('hint');
+
+      let settings = { ...DEFAULTS };
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORE)) || {};
+        for (const key in DEFAULTS)
+          if (typeof saved[key] === typeof DEFAULTS[key]) settings[key] = saved[key];
+      } catch { /* nothing saved, or not allowed to look */ }
+      const save = () => {
+        try { localStorage.setItem(STORE, JSON.stringify(settings)); } catch { /* same */ }
+      };
+
+      let game = null, paused = false; // the Game object of src/searchViz/Game.py, once it is there
+
+      // ---- theme: follows the page around this one, then the site, then the device
+      const deviceLight = matchMedia('(prefers-color-scheme: light)');
+      function outerBody() {
+        try { return window.parent !== window ? window.parent.document.body : null; }
+        catch { return null; } // a page from somewhere else
+      }
+      function isLight() {
+        if (settings.theme !== 'auto') return settings.theme === 'light';
+        const outer = outerBody();
+        if (outer?.classList.contains('quarto-dark')) return false;
+        if (outer?.classList.contains('quarto-light')) return true;
+        try {
+          const site = localStorage.getItem('quarto-color-scheme');
+          if (site) return site !== 'alternate';
+        } catch { /* not allowed to look */ }
+        return deviceLight.matches;
+      }
+      function applyTheme() {
+        document.documentElement.dataset.theme = isLight() ? 'light' : 'dark';
+        game?.set_light(isLight());
+      }
+      deviceLight.addEventListener('change', applyTheme);
+      if (outerBody())
+        new MutationObserver(applyTheme).observe(outerBody(), { attributes: true, attributeFilter: ['class'] });
+
+      // ---- settings to the page, and to the Python code
+      const CHOICES = ['method', 'drawing', 'place', 'edges', 'theme'];
+      const METHODS = [...menu.querySelectorAll('input[name="method"]')].map((input) => input.value);
+      const SLIDERS = { speed: 'nodes/s', nodes: '', length: '' };
+      function show() {
+        for (const id in SLIDERS) {
+          get(id).value = settings[id];
+          document.querySelector(`output[for="${id}"]`).value = `${settings[id]} ${SLIDERS[id]}`;
+        }
+        for (const name of CHOICES)
+          menu.querySelector(`input[name="${name}"][value="${settings[name]}"]`).checked = true;
+        get('speed').disabled = get('pause').disabled = settings.drawing === 'instant';
+        get('pause').setAttribute('aria-pressed', paused);
+      }
+      const applyNodes = () => game?.set_nodes(settings.place, settings.nodes);
+      const applyEdges = () => game?.set_edges(settings.edges, settings.length);
+      const apply = {
+        edges: applyEdges,
+        length: applyEdges,
+        place: applyNodes,
+        nodes: applyNodes,
+        method: () => game?.set_method(settings.method),
+        drawing: () => game?.set_instant(settings.drawing === 'instant'),
+        speed: () => game?.set_speed(settings.speed),
+        theme: applyTheme,
+      };
+      function change(key, value) {
+        if (settings[key] === value) return;
+        settings[key] = value;
+        apply[key]();
+        save();
+        show();
+      }
+
+      // ---- what the search has to say, only when there is something new
+      let lastReport = '';
+      function readReport() {
+        const report = game.report();
+        if (report === lastReport) return;
+        const { state, nodes, results } = JSON.parse(report);
+        const before = lastReport && JSON.parse(lastReport);
+        lastReport = report;
+        get('now').textContent = `${settings.method.toUpperCase()} ${nodes}`;
+        if (JSON.stringify(results) !== JSON.stringify(before.results))
+          get('results').innerHTML = Object.keys(results).length === 0 ? ''
+            : '<thead><tr><th></th><th>looked at</th><th>path</th></tr></thead><tbody>'
+              + METHODS.filter((method) => results[method]).map((method) =>
+                `<tr><th>${method.toUpperCase()}</th><td>${results[method][0]}</td><td>${results[method][1] ?? 'none'}</td></tr>`).join('')
+              + '</tbody>';
+        if (state === 'cut off' && before.state !== 'cut off') say(CUT_OFF);
+        else if (state !== 'cut off' && before.state === 'cut off') hint.classList.add('gone');
+      }
+
+      const limited = (id, value) => Math.min(get(id).max, Math.max(get(id).min, value));
+      for (const id in SLIDERS)
+        get(id).addEventListener('input', () => change(id, Number(get(id).value)));
+      for (const name of CHOICES)
+        for (const input of menu.querySelectorAll(`input[name="${name}"]`))
+          input.addEventListener('change', () => change(name, input.value));
+      menu.addEventListener('submit', (event) => event.preventDefault());
+
+      // ---- buttons
+      function toggleMenu(open = menu.hidden) {
+        menu.hidden = !open;
+        get('menu-button').setAttribute('aria-expanded', open);
+      }
+      function togglePause(value = !paused) {
+        paused = value;
+        game?.set_paused(paused);
+        show();
+      }
+      const restart = () => { game?.restart(); togglePause(false); };
+      const newGraph = () => { game?.new_graph(); togglePause(false); };
+      const toggleFullscreen = () => (document.fullscreenElement
+        ? document.exitFullscreen() : document.documentElement.requestFullscreen()
+      ).catch(() => {}); // the browser may refuse
+      get('menu-button').addEventListener('click', () => toggleMenu());
+      get('pause').addEventListener('click', () => togglePause());
+      get('restart').addEventListener('click', restart);
+      get('new').addEventListener('click', newGraph);
+      get('reset').addEventListener('click', () => {
+        for (const key in DEFAULTS) change(key, DEFAULTS[key]);
+        togglePause(false);
+      });
+      if (document.fullscreenEnabled) get('fullscreen').addEventListener('click', toggleFullscreen);
+      else get('fullscreen').remove(); // iPhones do not have it
+      document.addEventListener('fullscreenchange', () =>
+        get('fullscreen')?.setAttribute('aria-pressed', !!document.fullscreenElement));
+
+      // ---- keys, the same as on the desktop
+      const other = (key, one, two) => change(key, settings[key] === one ? two : one);
+      const move = (id, by) => change(id, limited(id, settings[id] + by));
+      const KEYS = {
+        s: () => change('method', METHODS[(METHODS.indexOf(settings.method) + 1) % METHODS.length]),
+        i: () => other('drawing', 'live', 'instant'),
+        r: restart,
+        n: newGraph,
+        arrowup: () => change('speed', limited('speed', Math.ceil(settings.speed / 8) * 10)),
+        arrowdown: () => change('speed', limited('speed', Math.floor(settings.speed * 0.08) * 10)),
+        arrowright: () => move('nodes', 100),
+        arrowleft: () => move('nodes', -100),
+        '=': () => move('length', 1),
+        '+': () => move('length', 1),
+        '-': () => move('length', -1),
+        p: () => other('place', 'gaussian', 'uniform'),
+        e: () => other('edges', 'threshold', 'exponential'),
+        l: () => change('theme', isLight() ? 'dark' : 'light'),
+        m: () => toggleMenu(),
+        ' ': () => { if (settings.drawing === 'live') togglePause(); },
+        escape: () => { if (!menu.hidden) { toggleMenu(false); get('menu-button').focus(); } },
+      };
+      for (const type of ['keydown', 'keypress', 'keyup'])
+        window.addEventListener(type, (event) => {
+          // keeps keys away from SDL, which would take all of them
+          event.stopImmediatePropagation();
+          if (type !== 'keydown' || event.ctrlKey || event.metaKey || event.altKey) return;
+          const control = event.target.closest?.('button, input, a');
+          const key = event.key.toLowerCase();
+          if (key === ' ' && control) return;             // presses the button
+          if (control?.matches('input') && key.startsWith('arrow')) return; // moves the slider
+          if (KEYS[key]) { KEYS[key](); event.preventDefault(); }
+        }, true);
+
+      canvas.addEventListener('pointerdown', () => hint.classList.add('gone'));
+
+      // GitHub Pages has only the app, everywhere else the page about it is next to it
+      if (!location.hostname.endsWith('.github.io')) get('about').href = '/projects/search-viz/';
+
+      // in a frame on another page, the link has to open outside of the frame
+      if (window.parent !== window) {
+        get('about').href = location.href;
+        get('about').textContent = 'New tab';
+        get('about').target = '_blank';
+      }
+
+      function say(text) { hint.classList.remove('gone'); hint.textContent = text; }
+
+      // ---- the browser says when it is time for the next frame, and never while out of sight
+      let inSight = true, waiting = null;
+      const nextFrame = () => new Promise((resolve) => {
+        readReport();
+        if (inSight) requestAnimationFrame(resolve);
+        else waiting = resolve;
+      });
+      new IntersectionObserver(([entry]) => {
+        inSight = entry.isIntersecting;
+        if (inSight && waiting) { requestAnimationFrame(waiting); waiting = null; }
+      }).observe(canvas);
+
+      async function start() {
+        const files = fetch('app.zip').then((response) => {
+          if (!response.ok) throw new Error(`app.zip: ${response.status}`);
+          return response.arrayBuffer();
+        });
+        const { loadPyodide } = await import(`${PYODIDE}pyodide.mjs`);
+        const python = await loadPyodide({ packages: ['numpy', 'pygame-ce'], stdout: () => {} });
+        python.canvas.setCanvas2D(canvas);
+        python.unpackArchive(await files, 'zip');
+
+        // as sharp as the screen, up to the number of pixels where it is still smooth
+        const size = () => {
+          const ratio = Math.min(devicePixelRatio || 1, 2, Math.sqrt(5e6 / (innerWidth * innerHeight + 1)));
+          return [Math.max(1, Math.round(innerWidth * ratio)), Math.max(1, Math.round(innerHeight * ratio)), ratio];
+        };
+        game = python.pyimport('searchViz.Game').Game(...size());
+        for (const run of new Set(Object.values(apply))) run();
+        window.addEventListener('resize', () => game.set_size(...size()));
+        say(HINT);
+        setTimeout(() => hint.classList.add('gone'), 7000);
+        await game.run(nextFrame);
+      }
+
+      applyTheme();
+      show();
+      start().catch((error) => {
+        console.error(error);
+        say('This could not start. It needs a recent browser, and an internet connection.');
+      });
+    </script>
+  </body>
+</html>
